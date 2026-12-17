@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A sitemap index, as Webflow and Wix publish for larger sites. It also lists itself, which must not loop. -->
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>http://localhost:8080/sitemap-pages.xml</loc></sitemap>
+  <sitemap><loc>http://localhost:8080/sitemap.xml</loc></sitemap>
+</sitemapindex>

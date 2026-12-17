@@ -1,0 +1,8 @@
+[
+  { "tool": "search_site", "args": { "query": "What time do you open on Sunday?" }, "expect": "results" },
+  { "tool": "search_site", "args": { "query": "monthly pass price for students" }, "expect": "results" },
+  { "tool": "search_site", "args": { "query": "helicopter rental" }, "expect": "empty" },
+  { "tool": "read_page", "args": { "path": "/pricing.html" }, "expect": "results" },
+  { "tool": "read_page", "args": { "path": "/private/staff.html" }, "expect": "error" },
+  { "tool": "list_pages", "args": {}, "expect": "results" }
+]

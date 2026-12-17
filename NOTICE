@@ -1,0 +1,5 @@
+sitemap-mcp
+Licensed under the Apache License, Version 2.0.
+
+This project includes unmodified scripts from AI Connect by TensorPass (https://github.com/tensorpass/aiconnect),
+licensed under the Apache License, Version 2.0, in the vendor/ folder. See vendor/README.md.

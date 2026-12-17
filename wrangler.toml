@@ -1,0 +1,12 @@
+# Cloudflare Workers deployment. Build the index first (npm run index -- --site https://www.example.com),
+# set ALLOWED_ORIGIN to the site's origin(s), then `npx wrangler deploy`.
+name = "sitemap-mcp"
+main = "src/worker.ts"
+compatibility_date = "2026-05-01"
+
+[vars]
+# The site(s) allowed to call this server from the browser, comma separated. Example: https://www.example.com
+ALLOWED_ORIGIN = ""
+# Phrases no tool result may contain, comma separated (regular expression sources allowed).
+DENY_PATTERNS = ""
+WITHHOLD_PATTERNS = ""

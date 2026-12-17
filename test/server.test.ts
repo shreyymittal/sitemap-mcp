@@ -6,6 +6,7 @@ import { after, before, describe, test } from 'node:test';
 import type { Server } from 'node:http';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { McpToolSource } from '@tensorpass/aiconnect';
 import { startDemo } from '../src/cli/demo.js';
 import { createHandler } from '../src/http.js';
 import { createRateLimit } from '../src/rateLimit.js';
@@ -135,6 +136,26 @@ describe('tools', () => {
   test('every result stays far under 20 KB', async () => {
     const { text } = await call('search_site', { query: 'yoga class pass studio teacher', limit: 8 });
     assert.ok(text.length < 20_000, `${text.length} bytes`);
+  });
+});
+
+describe('with AI Connect own client', () => {
+  test('McpToolSource (what <aiconnect-chat mcp=...> uses) lists and calls the tools from the site origin', async () => {
+    // The page's origin is sent as a browser would send it, so the server's origin rules apply.
+    const fromSite: typeof fetch = (input, init = {}) => {
+      const headers = new Headers(init.headers);
+      headers.set('origin', site);
+      return fetch(input, { ...init, headers });
+    };
+    const source = new McpToolSource(mcp, 'sitemap-mcp-test', { fetch: fromSite });
+    const tools = await source.listTools();
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['list_pages', 'read_page', 'search_site']);
+    const found = String(await source.callTool('search_site', { query: 'What are your timings on Sunday?', limit: 1 }));
+    assert.match(found, /Opening hours/);
+    const page = String(await source.callTool('read_page', { path: `${site}/pricing.html` }));
+    assert.match(page, /Monthly pass/);
+    const missing = String(await source.callTool('read_page', { path: '/private/staff.html' }));
+    assert.match(missing, /^Tool error: No page with that path/);
   });
 });
 

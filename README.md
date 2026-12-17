@@ -81,9 +81,13 @@ unmodified (copied in [`vendor/`](vendor/README.md)):
 | `aiconnect-mcp-tools/scripts/mcp-check.mjs` (tool design rules + `demo/calls.json`) | 0 design findings, 6/6 calls as expected |
 | `aiconnect-hardening/scripts/pentest.mjs --unit --mcp` (guards, hostile arguments, result sizes, rate limit) | 144/144 checks passed |
 
-`npm test` runs 61 tests of its own (extraction, ranking in English, Hindi and Japanese, crawling against a fake web,
-end to end with the official MCP client, and one test per audit finding), and the worker was also run in Cloudflare's
-local runtime (`wrangler dev`) to check the same answers, the 403 and the 405 there.
+`npm test` runs 63 tests of its own: extraction, ranking in English, Hindi and Japanese, crawling against a fake web,
+end to end with the official MCP client **and with AI Connect's own `McpToolSource`** (the client `<aiconnect-chat
+mcp=...>` uses, sending the site's Origin), and one test per audit finding. The same `McpToolSource`, loaded from
+jsDelivr in Chrome on the demo site, lists and calls the tools across origins through real CORS preflights. Its
+first `server/discover` probe (MCP 2026-07-28) gets a 400 from the MCP SDK and it falls back to 2025-11-25 as
+designed. The worker was also run in Cloudflare's local runtime (`wrangler dev`): same answers, 400 for a batch,
+403 for another origin.
 
 ### Audited
 

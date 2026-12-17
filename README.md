@@ -12,6 +12,11 @@ chat that answers from its own pages, on each visitor's own AI account, by pasti
   system="You answer questions about this site from its pages only. Search before every answer and link the page you used."></aiconnect-chat>
 ```
 
+**Live demo:** https://lotus-lane-demo.pages.dev (a static site on Cloudflare Pages, standing in for a Webflow
+site) with its chat answered through https://sitemap-mcp.shreymittal07.workers.dev/mcp (this server on Workers,
+indexed from that site's sitemap, allowing only that origin). Open the site in Chrome with
+[AI Wallet](https://tensorpass.app/wallet) and ask "Can I bring my kid?" or "What are your timings on Sunday?".
+
 ## Why
 
 AI Connect's chat reads a site's data through an MCP server. The AI Connect README is honest about the gap: a site

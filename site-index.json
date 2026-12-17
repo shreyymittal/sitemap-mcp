@@ -1,7 +1,7 @@
 {
  "version": 1,
- "site": "https://lotus-lane.example",
- "builtAt": "2026-12-17T21:28:54.615Z",
+ "site": "https://lotus-lane-demo.pages.dev",
+ "builtAt": "2026-12-17T21:42:26.249Z",
  "pages": [
   {
    "path": "/",
@@ -9,22 +9,22 @@
    "description": "A small yoga studio in Patiala with morning and evening classes for beginners and regulars."
   },
   {
-   "path": "/about.html",
+   "path": "/about",
    "title": "About | Lotus Lane Yoga",
    "description": "Who teaches at Lotus Lane Yoga and how the studio started."
   },
   {
-   "path": "/classes.html",
+   "path": "/classes",
    "title": "Classes | Lotus Lane Yoga",
    "description": "Hatha, vinyasa, yin and prenatal yoga classes through the week."
   },
   {
-   "path": "/faq.html",
+   "path": "/faq",
    "title": "FAQ | Lotus Lane Yoga",
    "description": "Answers to common questions about classes, bookings, access and payments."
   },
   {
-   "path": "/pricing.html",
+   "path": "/pricing",
    "title": "Pricing | Lotus Lane Yoga",
    "description": "Drop-in classes, class packs and monthly passes."
   }

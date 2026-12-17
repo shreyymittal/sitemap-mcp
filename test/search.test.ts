@@ -60,6 +60,19 @@ test('Japanese keeps voicing marks and finds words inside a run without spaces',
   assert.equal(ja.search('料金はいくら', 2).hits[0]?.path, '/price');
 });
 
+test('words visitors use for the same thing match each other', () => {
+  for (const [a, b] of [['kid', 'children'], ['kids', 'child'], ['cost', 'price'], ['fees', 'pricing'],
+    ['timings', 'hours'], ['cancellation', 'cancel'], ['people', 'person']]) {
+    assert.deepEqual(tokenize(a!), tokenize(b!), `${a} / ${b}`);
+  }
+  const studio = createSearch(buildIndex('https://k.example', [
+    page('/faq', '<main><h2>Can children join?</h2><p>Students must be at least fourteen.</p><h2>What to bring</h2><p>A towel.</p></main>'),
+  ]));
+  // Before the synonyms, "kid" matched nothing on this page except through "bring".
+  assert.ok(studio.search('Can I bring my kid?', 2).hits.some((h) => h.heading === 'Can children join?'));
+  assert.equal(studio.search('is it ok for kids', 1).hits[0]?.heading, 'Can children join?');
+});
+
 test('single digits are kept', () => {
   assert.ok(tokenize('class 7').includes('7'));
 });

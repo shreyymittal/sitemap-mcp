@@ -52,6 +52,19 @@ const KEEP = new Set(['news', 'series', 'species', 'bus', 'gas', 'yes', 'this', 
   'something', 'anything', 'everything', 'morning', 'evening', 'spring', 'string', 'ring', 'king', 'thing', 'wing',
   'need', 'speed', 'feed', 'seed', 'bed', 'red', 'shed', 'hundred']);
 
+// Words visitors use for the same thing, folded to one token on both sides (pages and questions), plus irregular
+// plurals the stemmer cannot know. Kept short on purpose: each entry must mean the same thing on any small-business
+// site. Indian English "timings" means opening hours.
+const SAME: Record<string, string> = Object.fromEntries(Object.entries({
+  child: ['kid', 'kids', 'child', 'children', 'childrens'],
+  price: ['price', 'prices', 'pricing', 'cost', 'costs', 'fee', 'fees', 'charge', 'charges'],
+  hour: ['hour', 'hours', 'timing', 'timings'],
+  cancel: ['cancel', 'cancels', 'cancelled', 'canceled', 'cancelling', 'cancellation', 'cancellations'],
+  person: ['person', 'people', 'persons'],
+  man: ['man', 'men'],
+  woman: ['woman', 'women'],
+}).flatMap(([to, words]) => words.map((w) => [w, to])));
+
 const FOLDABLE = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/gu;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/u;
 const CJK_RUNS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+/gu;
@@ -71,7 +84,8 @@ export function tokenize(text: string): string[] {
         if (chars.length === 1) tokens.push(run);
         for (let i = 0; i + 1 < chars.length; i += 1) tokens.push(chars[i]! + chars[i + 1]!);
       } else if ((run.length > 1 || /\p{N}/u.test(run)) && !STOPWORDS.has(run)) {
-        tokens.push(stem(run));
+        const stemmed = stem(run);
+        tokens.push(SAME[run] ?? SAME[stemmed] ?? stemmed);
       }
     }
   }

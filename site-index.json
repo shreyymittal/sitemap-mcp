@@ -1,7 +1,7 @@
 {
  "version": 1,
  "site": "https://lotus-lane.example",
- "builtAt": "2026-12-17T21:19:33.011Z",
+ "builtAt": "2026-12-17T21:28:54.615Z",
  "pages": [
   {
    "path": "/",
@@ -93,82 +93,117 @@
   {
    "page": 3,
    "heading": "Do I need any experience?",
-   "text": "No. Our hatha for beginners class assumes nothing. The teacher shows every posture step by step and offers easier versions. Most students take four to six weeks of beginner classes before trying vinyasa flow. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "No. Our hatha for beginners class assumes nothing. The teacher shows every posture step by step, offers an easier version of each one, and keeps the pace slow enough to ask questions. Most students take four to six weeks of beginner classes before they try vinyasa flow, but there is no rule: if you feel ready earlier, ask your teacher."
   },
   {
    "page": 3,
    "heading": "What should I bring?",
-   "text": "Comfortable clothes you can stretch in, a water bottle and a small towel. Mats, blocks, straps and bolsters are provided free of charge and cleaned after every class. You are welcome to bring your own mat if you prefer. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
-  },
-  {
-   "page": 3,
-   "heading": "Can I come if I have back pain?",
-   "text": "Many students come to us with back or knee trouble. Tell the teacher before class so they can suggest safe variations. If you have a recent injury or surgery, please check with your doctor first. We do not offer medical advice or therapy. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
-  },
-  {
-   "page": 3,
-   "heading": "Is there a class for older adults?",
-   "text": "Yes. The Wednesday 6:30 pm hatha class is gentle and suitable for students over sixty. Chairs are available for seated postures and the teacher keeps the pace slow. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Comfortable clothes you can stretch in, a water bottle and a small towel. Mats, blocks, straps and bolsters are provided free of charge and cleaned after every class. You are welcome to bring your own mat if you prefer, and there is a shelf by the door where regulars leave theirs."
   },
   {
    "page": 3,
    "heading": "Can children join?",
-   "text": "Students must be at least fourteen years old. Students under eighteen need a parent or guardian to sign the health form at their first visit. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Students must be at least fourteen years old. Students under eighteen need a parent or guardian to sign the health form at their first visit, and we ask that a parent stays in the building for the first class. We do not run classes for younger children at the moment."
+  },
+  {
+   "page": 3,
+   "heading": "Can I come if I have back pain?",
+   "text": "Many students come to us with back or knee trouble. Tell the teacher before class so they can suggest safe variations and props. If you have a recent injury, surgery or a slipped disc, please check with your doctor first. Our teachers are not physiotherapists and do not offer medical advice or therapy."
+  },
+  {
+   "page": 3,
+   "heading": "Is there a class for older adults?",
+   "text": "Yes. The Wednesday 6:30 pm hatha class is gentle and suits students over sixty. Chairs are available for seated postures, the teacher keeps the pace slow, and nobody is asked to get down to the floor if they would rather not."
+  },
+  {
+   "page": 3,
+   "heading": "Is prenatal yoga safe?",
+   "text": "Our prenatal class on Saturdays at 11:00 am is for the second and third trimester and is taught by a teacher trained in prenatal care. Please bring a note from your doctor to your first class. If you are in your first trimester, wait until your doctor is happy for you to start."
   },
   {
    "page": 3,
    "heading": "How do I book a class?",
-   "text": "Book on the phone or at the front desk, or simply walk in. Classes are capped at twelve people, so on weekends we suggest booking a day ahead. A pass holder can book up to a week in advance. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Book on the phone or at the front desk, or simply walk in. Classes are capped at twelve people, so on weekends we suggest booking a day ahead. Pass holders can book up to a week in advance and keep a standing booking for the same class every week."
   },
   {
    "page": 3,
    "heading": "What if I am late?",
-   "text": "Doors close five minutes after a class starts, so the opening relaxation is not disturbed. If you miss the start, you can join the next class at no extra cost on the same day if a place is free. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Doors close five minutes after a class starts, so the opening relaxation is not disturbed. If you miss the start, you can join the next class on the same day at no extra cost if a place is free."
   },
   {
    "page": 3,
-   "heading": "Can I cancel a booking?",
-   "text": "Cancel at least four hours before class and your class is credited back to your pack or pass. Late cancellations and no-shows count as a class used. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "heading": "What is your cancellation policy?",
+   "text": "Cancel at least four hours before class and the class is credited back to your pack or pass. Late cancellations and no-shows count as a class used. If we ever cancel a class, every booked student gets the class back and a message by SMS."
   },
   {
    "page": 3,
    "heading": "Do you have showers and lockers?",
-   "text": "There are two changing rooms with lockers. Bring your own lock. There are no showers in the studio. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "There are two changing rooms with lockers. Bring your own lock, or borrow one from the front desk for the class. There are no showers in the studio, but there is a washbasin and mirror in each changing room."
   },
   {
    "page": 3,
    "heading": "Is the studio accessible?",
-   "text": "The studio is on the first floor and there is no lift. Please call us before your visit if stairs are difficult for you, and we will arrange a private session on the ground floor of the building where possible. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "The studio is on the first floor and there is no lift. Please call us before your visit if stairs are difficult for you. Where possible we arrange a private session in the ground-floor room of the building, at the price of a regular class."
   },
   {
    "page": 3,
    "heading": "Do you offer private sessions?",
-   "text": "Yes. One-to-one sessions are Rs 1,500 for an hour and can be booked at the front desk. Sessions for two to four friends together are Rs 2,400 for an hour. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Yes. One-to-one sessions cost Rs 1,500 for an hour and can be booked at the front desk. Sessions for two to four friends together cost Rs 2,400 for an hour. Private sessions can also be held at your home within Patiala for an extra Rs 300 travel fee."
+  },
+  {
+   "page": 3,
+   "heading": "Do you run workshops?",
+   "text": "We run a weekend workshop most months: breathing and pranayama, backbends, or yoga for desk workers. Workshops are announced on the home page about a month ahead and cost between Rs 800 and Rs 1,500. Pass holders get a twenty percent discount."
   },
   {
    "page": 3,
    "heading": "Do you run teacher training?",
-   "text": "Not at the moment. We publish any workshops on the home page about a month in advance. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Not at the moment. If you are interested in becoming a teacher, talk to any of our teachers: they will happily tell you where they trained and what the courses were like."
   },
   {
    "page": 3,
    "heading": "Can I gift a pass?",
-   "text": "Gift cards for a class pack or a monthly pass can be bought at the front desk and are valid for six months from the date of purchase. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Gift cards for a class pack or a monthly pass can be bought at the front desk and are valid for six months from the date of purchase. They can be used by anyone, and the name on the card can be changed once."
   },
   {
    "page": 3,
    "heading": "Do you have parking?",
-   "text": "Two-wheeler parking is free in the lane. Car parking is available in the municipal lot at Fountain Chowk, a five minute walk away. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Two-wheeler parking is free in the lane outside. Car parking is available in the municipal lot at Fountain Chowk, a five minute walk away. On weekend mornings the lane gets busy, so leave a few extra minutes."
   },
   {
    "page": 3,
    "heading": "What language are classes in?",
-   "text": "Every class is taught in English and Hindi. Punjabi instructions are available on request, just tell the teacher before the class starts. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Every class is taught in English and Hindi, switching between the two as the group prefers. Punjabi instructions are available on request: just tell the teacher before the class starts."
+  },
+  {
+   "page": 3,
+   "heading": "Do you sell mats and clothes?",
+   "text": "We keep a small stock of mats, blocks and straps at the front desk at shop prices. For clothes and a wider choice of mats, our partner shop is listed on the pricing page."
+  },
+  {
+   "page": 3,
+   "heading": "Can I pause my monthly pass?",
+   "text": "Yes, once per pass, for up to two weeks, if you are travelling or unwell. Write to us or tell the front desk before the pause starts. The days you missed are added to the end of your pass."
   },
   {
    "page": 3,
    "heading": "How do I contact you?",
-   "text": "Visit the front desk during opening hours or call the studio. We answer messages within one working day. This answer is repeated in more detail at the front desk, where our staff can show you the studio, introduce the teacher and help you choose a first class that suits your body and schedule."
+   "text": "Visit the front desk during opening hours or call the studio. Messages left outside opening hours are answered within one working day. For workshops and private sessions, the front desk is the quickest way to book."
+  },
+  {
+   "page": 3,
+   "heading": "Is yoga a good workout for weight loss?",
+   "text": "Yoga builds strength, flexibility and balance, and the faster vinyasa classes raise your heart rate. Most students who want to lose weight combine three classes a week with walking and a sensible diet. Our teachers are happy to suggest which classes fit your goal, but we do not offer diet plans."
+  },
+  {
+   "page": 3,
+   "heading": "Can I practise during my period?",
+   "text": "Yes, if you feel well. Many students prefer the slower yin and restore classes on those days, and every teacher offers gentler options for inversions and strong twists. You never need to explain why you are skipping a posture."
+  },
+  {
+   "page": 3,
+   "heading": "Do you have a trial week?",
+   "text": "New students can buy a trial week for Rs 900: unlimited classes for seven days from your first visit. It is the easiest way to try different teachers and styles before choosing a pack or a monthly pass. The trial week can be bought once per person."
   },
   {
    "page": 4,

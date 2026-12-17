@@ -25,14 +25,69 @@ export interface HandlerOptions {
   allowedOrigins: string[]; // exact origins such as https://www.example.com, or '*'
   rateLimit?: RateLimit;
   policy?: GuardPolicy;
-  // Header that holds the visitor's address. Cloudflare sets cf-connecting-ip; behind another proxy use the
-  // header that proxy overwrites, never one a client can set freely.
+  // The one header that holds the visitor's address, set by something the client cannot control: Cloudflare sets
+  // cf-connecting-ip, and the Node adapter writes the socket address into it unless told to trust a proxy's header.
+  // No other header (and never the client-supplied left end of X-Forwarded-For) is read.
   addressHeader?: string;
 }
 
+// Each entry as a browser sends it in Origin: scheme://host[:port], lower case, default port dropped. An entry that
+// is not a URL stops the server at start, instead of silently refusing every visitor.
 export function parseOrigins(value: string | undefined): string[] {
-  return (value ?? '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+  return (value ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+    if (s === '*') return s;
+    let url: URL;
+    try {
+      url = new URL(s);
+    } catch {
+      throw new Error(`ALLOWED_ORIGIN: "${s}" is not an origin such as https://www.example.com`);
+    }
+    if (url.origin === 'null') throw new Error(`ALLOWED_ORIGIN: "${s}" has no origin`);
+    return url.origin;
+  });
 }
+
+// Read the request body ourselves (it is small and capped) so that JSON-RPC batches can be refused. One rate-limit
+// token buys one message: a batch of 100 tools/call would otherwise cost the same as one. Batching was removed from
+// MCP in the 2025-06-18 revision, so no current client sends one.
+async function readBody(request: Request): Promise<{ ok: true; body: unknown } | { ok: false; status: number; message: string }> {
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > MAX_BODY_BYTES) return { ok: false, status: 413, message: 'Request body too large' };
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return { ok: false, status: 413, message: 'Request body too large' };
+      }
+      chunks.push(value);
+    }
+  }
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(new TextDecoder().decode(all));
+  } catch {
+    return { ok: false, status: 400, message: 'Parse error' };
+  }
+  if (Array.isArray(body)) return { ok: false, status: 400, message: 'Batch requests are not supported' };
+  return { ok: true, body };
+}
+
+const rpcError = (status: number, message: string, headers: Record<string, string>) => new Response(
+  JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: message === 'Parse error' ? -32700 : status >= 500 ? -32603 : -32600, message } }),
+  { status, headers: { ...headers, 'content-type': 'application/json' } },
+);
 
 function corsHeaders(origin: string): Record<string, string> {
   return {
@@ -59,7 +114,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const origin = request.headers.get('origin');
-    const cors = origin && allowed(origin) ? corsHeaders(origin) : {};
+    const cors: Record<string, string> = origin && allowed(origin) ? corsHeaders(origin) : { vary: 'Origin' };
 
     if (!MCP_PATHS.has(url.pathname)) {
       if (url.pathname === '/' || url.pathname === '/health') {
@@ -70,8 +125,9 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
       return new Response('Not found', { status: 404 });
     }
 
-    // Requests from a browser on an origin that is not allowed never reach the tools.
-    if (origin && !allowed(origin) && origin !== url.origin) {
+    // Requests from a browser on an origin that is not allowed never reach the tools. (The request's own origin is
+    // not trusted here: on Node it comes from the Host header, which a DNS-rebinding page controls.)
+    if (origin && !allowed(origin)) {
       return new Response('Origin not allowed', { status: 403 });
     }
 
@@ -95,9 +151,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
       });
     }
 
-    const address = request.headers.get(addressHeader)
-      ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-      ?? 'unknown';
+    const address = request.headers.get(addressHeader)?.trim() || 'unknown';
     const verdict = limiter.take(address);
     if (!verdict.ok) {
       return new Response(JSON.stringify({ error: 'Too many requests' }), {
@@ -106,13 +160,22 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
       });
     }
 
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      maxRequestBodySize: MAX_BODY_BYTES,
-    });
-    const server = createMcpServer(options.engine, options.policy);
-    await server.connect(transport);
-    const response = await transport.handleRequest(request);
-    return withHeaders(response, { ...cors, 'x-accel-buffering': 'no' });
+    const read = await readBody(request);
+    if (!read.ok) return rpcError(read.status, read.message, cors);
+
+    try {
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        maxRequestBodySize: MAX_BODY_BYTES,
+      });
+      const server = createMcpServer(options.engine, options.policy);
+      await server.connect(transport);
+      const response = await transport.handleRequest(request, { parsedBody: read.body });
+      return withHeaders(response, { ...cors, 'x-accel-buffering': 'no' });
+    } catch (error) {
+      console.error(error);
+      // Still with CORS headers, so the chat sees a readable error instead of an opaque failure.
+      return rpcError(500, 'Internal error', cors);
+    }
   };
 }

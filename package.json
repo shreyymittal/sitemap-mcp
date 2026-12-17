@@ -1,6 +1,6 @@
 {
   "name": "sitemap-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A hosted MCP server for sites that cannot run code (Webflow, Wix, Framer, Squarespace): it reads the site's sitemap, indexes its public pages and serves search_site, read_page and list_pages over Streamable HTTP for an AI Connect chat on another origin.",
   "license": "Apache-2.0",
   "type": "module",
@@ -12,7 +12,7 @@
     "index": "npm run build && node dist/src/cli/buildIndex.js",
     "start": "npm run build && node dist/src/node.js",
     "demo": "npm run build && node dist/src/cli/demo.js",
-    "test": "npm run build && node --test dist/test/crawl.test.js dist/test/extract.test.js dist/test/search.test.js dist/test/server.test.js",
+    "test": "npm run build && node --test dist/test/crawl.test.js dist/test/extract.test.js dist/test/search.test.js dist/test/server.test.js dist/test/hardening.test.js",
     "check": "npm run build && node dist/src/cli/checks.js",
     "deploy": "npx --yes wrangler@4.86.0 deploy",
     "dev:worker": "npx --yes wrangler@4.86.0 dev"

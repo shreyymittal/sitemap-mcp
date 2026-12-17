@@ -3,11 +3,18 @@
 // The index file stores only pages and passages (small, readable JSON). Term statistics are computed in
 // memory when the index is loaded, so the file stays easy to diff and to rebuild.
 //
-// Questions arrive as whole sentences ("what time do you open on sunday?"), so the tokenizer drops common
-// words and folds simple plurals and verb endings. A query made only of common words still finds nothing,
-// and the tool says so instead of returning random passages.
+// Tokens:
+// - Questions arrive as whole sentences ("what time do you open on sunday?"), so common English words are dropped
+//   and simple plurals and verb endings are folded.
+// - Accents are folded only on Latin, Greek and Cyrillic letters (café = cafe). Indic scripts keep their vowel
+//   signs, virama and nukta, which change the word (दिन, दान and दून are three words), and Japanese keeps its
+//   voicing marks (バス bus is not パス pass).
+// - Chinese, Japanese and Korean are written without spaces, so runs of those scripts are indexed as overlapping
+//   pairs of characters (営業時間 → 営業 業時 時間), which lets a query match inside a longer run.
 
 import type { ExtractedPage } from './extract.js';
+import { cut } from './extract.js';
+import { canonicalPath } from './paths.js';
 
 export const PASSAGE_CHARS = 700;
 
@@ -39,28 +46,69 @@ them themselves then there these they this those through to too under until up v
 which while who whom why will with would you your yours yourself yourselves tell know please get got want need
 like let us also may might must shall`.split(/\s+/));
 
+// Words the plural and suffix rules would damage.
+const KEEP = new Set(['news', 'series', 'species', 'bus', 'gas', 'yes', 'this', 'his', 'plus', 'status', 'campus',
+  'virus', 'bonus', 'focus', 'canvas', 'alias', 'atlas', 'chaos', 'thus', 'always', 'perhaps', 'during', 'nothing',
+  'something', 'anything', 'everything', 'morning', 'evening', 'spring', 'string', 'ring', 'king', 'thing', 'wing',
+  'need', 'speed', 'feed', 'seed', 'bed', 'red', 'shed', 'hundred']);
+
+const FOLDABLE = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/gu;
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/u;
+const CJK_RUNS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+/gu;
+const VOWEL = /[aeiouy]/;
+
 export function tokenize(text: string): string[] {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((t) => t.length > 1 && !STOPWORDS.has(t))
-    .map(stem);
+  const normalized = text
+    .normalize('NFKC')
+    .replace(FOLDABLE, (c) => c.normalize('NFD').replace(/\p{M}/gu, ''))
+    .toLowerCase();
+  const tokens: string[] = [];
+  for (const word of normalized.split(/[^\p{L}\p{N}\p{M}]+/u)) {
+    if (!word) continue;
+    for (const run of word.match(CJK_RUNS) ?? []) {
+      if (CJK.test(run)) {
+        const chars = [...run];
+        if (chars.length === 1) tokens.push(run);
+        for (let i = 0; i + 1 < chars.length; i += 1) tokens.push(chars[i]! + chars[i + 1]!);
+      } else if ((run.length > 1 || /\p{N}/u.test(run)) && !STOPWORDS.has(run)) {
+        tokens.push(stem(run));
+      }
+    }
+  }
+  return tokens;
 }
 
-// A light stemmer: enough to match "hours" with "hour" and "booking" with "book", without a dictionary.
+// A light English stemmer: enough to match "hours" with "hour", "bookings" with "book" and "evenings" with
+// "evening", without a dictionary. Plurals first, then -ing/-ed, and only when a vowel is left in the stem.
 export function stem(word: string): string {
-  if (/^\d+$/.test(word) || word.length <= 3) return word;
-  if (word.endsWith('ies') && word.length > 4) return `${word.slice(0, -3)}y`;
-  if (word.endsWith('ing') && word.length > 5) return word.slice(0, -3);
-  if (word.endsWith('ed') && word.length > 4) return word.slice(0, -2);
-  if (word.endsWith('es') && /(?:ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
-  if (word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
-  return word;
+  if (!/^[a-z]+$/.test(word) || word.length <= 3 || KEEP.has(word)) return word;
+  let w = word;
+  if (w.endsWith('ies') && w.length > 4) w = `${w.slice(0, -3)}y`;
+  else if (/(?:ch|sh|x|ss|zz|us|[^aeiou]s)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.endsWith('s') && !/(?:ss|us|is)$/.test(w)) w = w.slice(0, -1);
+  if (KEEP.has(w)) return w;
+  if (w.endsWith('ie')) w = `${w.slice(0, -2)}y`; // cookie and cookies both become cooky
+  for (const suffix of ['ing', 'ed']) {
+    if (!w.endsWith(suffix) || w.endsWith('eed')) continue;
+    const base = w.slice(0, -suffix.length);
+    if (base.length < 3 || !VOWEL.test(base)) continue;
+    // "running" -> "run", but not "falling" -> "fal"
+    w = /([^aeiouls])\1$/.test(base) ? base.slice(0, -1) : base;
+    break;
+  }
+  return w;
 }
 
-// Split a section into passages of at most PASSAGE_CHARS, on paragraph then sentence boundaries.
+// Cut `text` at the last space before `max` (but past 60% of it), so words stay whole; otherwise at `max` without
+// splitting a surrogate pair. Text in scripts without spaces is cut at `max`.
+function cutPoint(text: string, max: number): number {
+  if (text.length <= max) return text.length;
+  const space = text.lastIndexOf(' ', max);
+  if (space > max * 0.6) return space;
+  return cut(text, max).length;
+}
+
+// Split a section into passages of at most PASSAGE_CHARS, on paragraph, then sentence, then word boundaries.
 export function splitPassages(text: string, max = PASSAGE_CHARS): string[] {
   const out: string[] = [];
   let current = '';
@@ -69,19 +117,20 @@ export function splitPassages(text: string, max = PASSAGE_CHARS): string[] {
     current = '';
   };
   for (const paragraph of text.split(/\n+/)) {
-    const pieces = paragraph.length > max ? paragraph.split(/(?<=[.!?])\s+/) : [paragraph];
+    const pieces = paragraph.length > max ? paragraph.split(/(?<=[.!?])\s+|(?<=[。！？])/) : [paragraph];
     for (let piece of pieces) {
       while (piece.length > max) {
         push();
-        out.push(piece.slice(0, max));
-        piece = piece.slice(max);
+        const at = cutPoint(piece, max);
+        out.push(piece.slice(0, at).trim());
+        piece = piece.slice(at).trimStart();
       }
       if (current.length + piece.length + 1 > max) push();
       current += (current ? '\n' : '') + piece;
     }
   }
   push();
-  return out;
+  return out.filter(Boolean);
 }
 
 export function buildIndex(site: string, pages: { path: string; page: ExtractedPage }[]): SiteIndex {
@@ -90,12 +139,9 @@ export function buildIndex(site: string, pages: { path: string; page: ExtractedP
     const pageNumber = index.pages.length;
     index.pages.push({ path, title: page.title || path, description: page.description });
     for (const section of page.sections) {
-      for (const text of splitPassages(section.text)) {
-        index.passages.push({ page: pageNumber, heading: section.heading, text });
-      }
-      if (!section.text && section.heading) {
-        index.passages.push({ page: pageNumber, heading: section.heading, text: '' });
-      }
+      const parts = splitPassages(section.text);
+      for (const text of parts) index.passages.push({ page: pageNumber, heading: section.heading, text });
+      if (!parts.length && section.heading) index.passages.push({ page: pageNumber, heading: section.heading, text: '' });
     }
   }
   return index;
@@ -110,10 +156,15 @@ export interface Hit {
   score: number;
 }
 
+// Decide whether a passage (and the page it is on) may be returned. Applied before the per-page cap and the limit,
+// so held-back passages never take the place of allowed ones.
+export type Keep = (passage: Passage, page: IndexedPage) => boolean;
+
 export interface SearchEngine {
   index: SiteIndex;
-  search(query: string, limit: number): Hit[];
-  pageByPath(path: string, keep?: (passage: Passage) => boolean): { page: IndexedPage; text: string; withheld: number } | null;
+  search(query: string, limit: number, keep?: Keep): { hits: Hit[]; withheld: number };
+  findPage(path: string): number | null;
+  pageText(page: number, keep?: Keep): { text: string; withheld: number };
 }
 
 const K1 = 1.2;
@@ -134,13 +185,20 @@ export function createSearch(index: SiteIndex): SearchEngine {
   for (const d of docs) for (const t of d.tf.keys()) df.set(t, (df.get(t) ?? 0) + 1);
   const avgLength = docs.reduce((sum, d) => sum + d.length, 0) / Math.max(docs.length, 1);
   const n = docs.length;
-  const byPath = new Map(index.pages.map((p, i) => [p.path, i]));
+  const byPath = new Map<string, number>();
+  const byLowerPath = new Map<string, number>();
+  index.pages.forEach((p, i) => {
+    const key = canonicalPath(p.path);
+    if (!byPath.has(key)) byPath.set(key, i);
+    if (!byLowerPath.has(key.toLowerCase())) byLowerPath.set(key.toLowerCase(), i);
+  });
+  const site = new URL(index.site);
 
   return {
     index,
-    search(query, limit) {
+    search(query, limit, keep = () => true) {
       const terms = [...new Set(tokenize(query))];
-      if (!terms.length) return [];
+      if (!terms.length) return { hits: [], withheld: 0 };
       const scored: { i: number; score: number }[] = [];
       docs.forEach((d, i) => {
         let score = 0;
@@ -156,12 +214,17 @@ export function createSearch(index: SiteIndex): SearchEngine {
       // At most two passages from the same page, so one long page cannot fill every slot.
       const perPage = new Map<number, number>();
       const hits: Hit[] = [];
+      let withheld = 0;
       for (const { i, score } of scored) {
         const p = index.passages[i]!;
+        const page = index.pages[p.page]!;
+        if (!keep(p, page)) {
+          withheld += 1;
+          continue;
+        }
         const count = perPage.get(p.page) ?? 0;
         if (count >= 2) continue;
         perPage.set(p.page, count + 1);
-        const page = index.pages[p.page]!;
         hits.push({
           title: page.title,
           heading: p.heading,
@@ -172,26 +235,38 @@ export function createSearch(index: SiteIndex): SearchEngine {
         });
         if (hits.length >= limit) break;
       }
-      return hits;
+      return { hits, withheld };
     },
-    pageByPath(path, keep = () => true) {
-      const i = byPath.get(path);
-      if (i === undefined) return null;
-      const page = index.pages[i]!;
+    // Find a page by what a model may pass back: a path, the full url search_site returned, with or without a
+    // trailing slash, a query string or percent-encoding, and in another letter case if nothing else matches.
+    findPage(input) {
+      let url: URL;
+      try {
+        url = new URL(input.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(input) ? input : `/${input}`, site);
+      } catch {
+        return null;
+      }
+      if (url.origin !== site.origin) return null;
+      const key = canonicalPath(url.href);
+      return byPath.get(key) ?? byLowerPath.get(key.toLowerCase()) ?? null;
+    },
+    pageText(pageNumber, keep = () => true) {
+      const page = index.pages[pageNumber]!;
       const parts: string[] = [];
       let lastHeading: string | null = null;
       let withheld = 0;
       for (const p of index.passages) {
-        if (p.page !== i) continue;
-        if (!keep(p)) {
+        if (p.page !== pageNumber) continue;
+        if (!keep(p, page)) {
           withheld += 1;
+          lastHeading = null; // a held-back passage breaks the run, so the next heading is shown again
           continue;
         }
         if (p.heading && p.heading !== lastHeading) parts.push(`## ${p.heading}`);
         lastHeading = p.heading;
         if (p.text) parts.push(p.text);
       }
-      return { page, text: parts.join('\n\n'), withheld };
+      return { text: parts.join('\n\n'), withheld };
     },
   };
 }

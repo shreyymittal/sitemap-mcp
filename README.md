@@ -60,14 +60,16 @@ address: `read_page` only reads paths already in the index, so a model can never
 
 | Risk | What this server does |
 | --- | --- |
-| Instructions hidden in a page (`display:none`, `hidden`, `aria-hidden`) | Text a visitor cannot see never enters the index. The demo site has such a line and a test proves it is not searchable. |
+| Instructions hidden in a page | Elements hidden inline never enter the index: `hidden`, `aria-hidden`, and inline `display:none`, `visibility:hidden`/`collapse`, `opacity:0`, `font-size:0`, `content-visibility:hidden`, read after removing CSS comments and escapes (`/*x*/display:none`, `displ1y:none`). So do `<template>`, `<noembed>`, `<svg>`, `<math>` and other elements browsers never show, and the places htmlparser2 and browsers disagree (a hidden `<div/>` inside `<svg>`, a hidden `<p>` across a `<table>` without a doctype) are handled the way the browser hides them. The `<title>` and meta description are read once, from the head only. Hiding through a stylesheet or a class cannot be seen without rendering: see Limits. |
 | Site chrome drowning the search | `nav`, `header`, `footer`, `aside`, forms and buttons are dropped. `<main>` or `<article>` is used when present. |
 | A sitemap index that lists itself or nests forever | Each sitemap is read once and nesting stops at three levels. |
 | A slow or huge page stalling the build | Every request has a timeout and a byte cap, counted while streaming. |
-| Pages the owner does not want read | `robots.txt` (RFC 9309 matching), `noindex` in a meta tag or an `X-Robots-Tag` header, an `exclude` list, and other hosts in the sitemap are all skipped. |
-| A phrase the site must never hand out | `DENY_PATTERNS` / `WITHHOLD_PATTERNS` go to AI Connect's `checkToolResult`. A matching passage is held back on its own and the result says how many were held, so one paragraph does not hide a whole page. |
+| Someone else's content in the index | Every request, including each redirect hop (followed by hand, at most five) and every sitemap, stays on the site's origin: scheme, host and port. A page that redirects to an internal address is skipped, never fetched. Pages must be `text/html` and are decoded with their declared charset. |
+| Pages the owner does not want read | `robots.txt` (RFC 9309: groups merged, `*` and `$`, query strings, percent-encoding, a 5xx means crawl nothing), `noindex` or `none` in a meta tag or an `X-Robots-Tag` header, and an `exclude` list. |
+| A phrase the site must never hand out | `DENY_PATTERNS` / `WITHHOLD_PATTERNS` go to AI Connect's `checkToolResult` at three levels: each page's title, description and path (a page that fails is left out everywhere), each passage before the result limit (so allowed passages still fill it), and each whole result, with a `read_page` window checked together with the text around it so a phrase split across two passages is still caught. Held-back passages are counted in `withheld`. |
 | Another site calling the tools from a browser | 403 for any `Origin` not in `ALLOWED_ORIGIN`. A preflight from the site echoes the headers it names, which the 2026-07-28 MCP revision needs (`mcp-method`, `mcp-name`, `Mcp-Param-*`). |
-| Abuse | 60 requests a minute per address, 16 KB request bodies, 405 on GET and DELETE. |
+| Abuse | 60 requests a minute per address, one tool call per request (JSON-RPC batches get 400), 16 KB request bodies, 405 on GET and DELETE, and every result under 16 KB of UTF-8. The address is the one Cloudflare sets, or on Node the socket's; behind a proxy, `TRUST_PROXY=1` needs `ADDRESS_HEADER` (the right-most `X-Forwarded-For` entry is used, never the client's). |
+| Another origin, DNS rebinding | Only the origins in `ALLOWED_ORIGIN` (normalised the way browsers send them) and the site's own. The request's own Host is not trusted. |
 
 ## Checked with AI Connect's own tools
 
@@ -79,9 +81,17 @@ unmodified (copied in [`vendor/`](vendor/README.md)):
 | `aiconnect-mcp-tools/scripts/mcp-check.mjs` (tool design rules + `demo/calls.json`) | 0 design findings, 6/6 calls as expected |
 | `aiconnect-hardening/scripts/pentest.mjs --unit --mcp` (guards, hostile arguments, result sizes, rate limit) | 144/144 checks passed |
 
-`npm test` runs 31 tests of its own (extraction, ranking, crawling with a fake site, and end to end with the official
-MCP client), and the worker was also run in Cloudflare's local runtime (`wrangler dev`) to check the same answers,
-the 403 and the 405 there.
+`npm test` runs 61 tests of its own (extraction, ranking in English, Hindi and Japanese, crawling against a fake web,
+end to end with the official MCP client, and one test per audit finding), and the worker was also run in Cloudflare's
+local runtime (`wrangler dev`) to check the same answers, the 403 and the 405 there.
+
+### Audited
+
+Version 0.1.0 was audited by three independent reviewers working from the code alone (HTTP and CORS, crawling and
+extraction, search and tools). They found 1 High, 9 Medium and 12 Low issues that the tests and AI Connect's own checks
+had not caught: hidden-text bypasses, redirects followed off-site, policy patterns leaking through page titles,
+JSON-RPC batches multiplying the rate limit, and Hindi and Japanese words collapsing in the tokenizer, among others.
+0.2.0 fixes the High, every Medium and most Lows, each with a test that fails on 0.1.0.
 
 ## Use it for your site
 
@@ -129,12 +139,15 @@ host in the sitemap and a page longer than one read window.
 
 ## Limits
 
-- Keyword search (BM25 with light stemming), no embeddings. As the `aiconnect-rag-chatbot` skill explains, the
+- Keyword search (BM25 with light English stemming, character pairs for Chinese, Japanese and Korean), no embeddings. As the `aiconnect-rag-chatbot` skill explains, the
   visitor's model rewrites a query that finds nothing, which covers most of what embeddings add on a site of a few
   hundred pages.
 - It reads the HTML a server sends. Most no-code builders serve their pages already rendered, but a page that only
   fills itself in with JavaScript yields little text.
 - The rate limit lives in each worker isolate. For a hard global limit, add a Cloudflare rate limiting rule.
+- Text hidden through a stylesheet or a class (`.x{display:none}`), positioned off-screen, or the same colour as the
+  background is indexed: seeing it would need a real browser render. Keep instructions out of such text, or exclude
+  the page.
 
 ## Credits
 

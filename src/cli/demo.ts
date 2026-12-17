@@ -19,7 +19,13 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.x
 
 export function serveStatic(dir: string, port: number) {
   const server = createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    let path: string;
+    try {
+      path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    } catch {
+      res.writeHead(400).end('Bad request');
+      return;
+    }
     const file = normalize(join(dir, path.endsWith('/') ? `${path}index.html` : path));
     if (!file.startsWith(normalize(dir))) {
       res.writeHead(403).end();

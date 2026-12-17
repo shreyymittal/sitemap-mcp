@@ -116,7 +116,7 @@ describe('tools', () => {
     for (const path of ['/private/staff.html', '/draft.html', 'https://evil.example/', '/../etc/passwd']) {
       const { result, text } = await call('read_page', { path });
       assert.equal(result.isError, true, path);
-      assert.match(text, /No page at/);
+      assert.match(text, /No page with that path/);
     }
   });
 

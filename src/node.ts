@@ -14,8 +14,15 @@ import { buildIndex, createSearch, type SiteIndex } from './search.js';
 import { createPolicy } from './tools.js';
 
 // Bridge a Node request to a web-standard Request and the Response back, streaming both ways.
-export function toNodeHandler(handle: (request: Request) => Promise<Response>, trustProxyHeader = false) {
+// The visitor's address goes into cf-connecting-ip, the one header the handler reads: the socket address, or, behind
+// a proxy, the value of `proxyAddressHeader` (a header that proxy overwrites, never one a client controls).
+export function toNodeHandler(handle: (request: Request) => Promise<Response>, proxyAddressHeader?: string) {
   return async (req: IncomingMessage, res: ServerResponse) => {
+    // Cancel the work if the client goes away at any point, not only after the answer has started.
+    const abort = new AbortController();
+    // res 'close' fires when the connection drops, or after the answer is finished (then the abort is harmless).
+    // (req 'close' is not used: it also fires once the request body has simply been read.)
+    res.on('close', () => abort.abort());
     try {
       const url = `http://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`;
       const headers = new Headers();
@@ -23,11 +30,9 @@ export function toNodeHandler(handle: (request: Request) => Promise<Response>, t
         if (Array.isArray(value)) value.forEach((v) => headers.append(key, v));
         else if (value !== undefined) headers.set(key, value);
       }
-      // The socket address is the visitor unless a trusted proxy is in front.
-      if (!trustProxyHeader) {
-        headers.delete('x-forwarded-for');
-        headers.set('cf-connecting-ip', req.socket.remoteAddress ?? 'unknown');
-      }
+      const proxied = proxyAddressHeader ? headers.get(proxyAddressHeader)?.split(',').pop()?.trim() : undefined;
+      headers.delete('x-forwarded-for');
+      headers.set('cf-connecting-ip', proxied || req.socket.remoteAddress || 'unknown');
       const hasBody = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
       const request = new Request(url, {
         method: req.method,
@@ -35,8 +40,13 @@ export function toNodeHandler(handle: (request: Request) => Promise<Response>, t
         body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
         // @ts-expect-error duplex is required by Node's fetch for streaming bodies but missing from the DOM types
         duplex: 'half',
+        signal: abort.signal,
       });
       const response = await handle(request);
+      if (res.destroyed) {
+        await response.body?.cancel().catch(() => {});
+        return;
+      }
       res.writeHead(response.status, Object.fromEntries(response.headers));
       if (!response.body) {
         res.end();
@@ -44,6 +54,7 @@ export function toNodeHandler(handle: (request: Request) => Promise<Response>, t
       }
       const reader = response.body.getReader();
       res.on('close', () => void reader.cancel().catch(() => {}));
+      if (res.destroyed) await reader.cancel().catch(() => {});
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -66,9 +77,9 @@ export async function loadIndex(env: NodeJS.ProcessEnv = process.env): Promise<S
   return buildIndex(new URL(env.SITE).origin, pages);
 }
 
-export async function startServer(options: Omit<HandlerOptions, 'engine'> & { index: SiteIndex; port: number; trustProxyHeader?: boolean }) {
+export async function startServer(options: Omit<HandlerOptions, 'engine' | 'addressHeader'> & { index: SiteIndex; port: number; proxyAddressHeader?: string }) {
   const handle = createHandler({ ...options, engine: createSearch(options.index) });
-  const server = createServer(toNodeHandler(handle, options.trustProxyHeader));
+  const server = createServer(toNodeHandler(handle, options.proxyAddressHeader));
   await new Promise<void>((resolve) => server.listen(options.port, resolve));
   return server;
 }
@@ -76,7 +87,13 @@ export async function startServer(options: Omit<HandlerOptions, 'engine'> & { in
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const index = await loadIndex();
   const port = Number(process.env.PORT ?? 8787);
+  // Behind a proxy (Render, Railway, Fly, nginx), set ADDRESS_HEADER to the header that proxy writes with the
+  // client's address, such as fly-client-ip, or x-forwarded-for (its right-most entry is used, the one the proxy
+  // added). Without it, the socket address is the visitor.
+  if (process.env.TRUST_PROXY === '1' && !process.env.ADDRESS_HEADER) {
+    throw new Error('TRUST_PROXY=1 needs ADDRESS_HEADER: the one header your proxy sets with the client address.');
+  }
   await startServer({ index, port, allowedOrigins: parseOrigins(process.env.ALLOWED_ORIGIN),
-    policy: createPolicy(index.site, process.env), trustProxyHeader: process.env.TRUST_PROXY === '1' });
+    policy: createPolicy(index.site, process.env), proxyAddressHeader: process.env.ADDRESS_HEADER?.toLowerCase() });
   console.log(`sitemap-mcp for ${index.site}: ${index.pages.length} pages on http://localhost:${port}/mcp`);
 }

@@ -1,5 +1,7 @@
 # sitemap-mcp
 
+[![CI](https://github.com/shreyymittal/sitemap-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/shreyymittal/sitemap-mcp/actions/workflows/ci.yml)
+
 **A hosted MCP server for websites that cannot run code.** Point it at a site's sitemap, deploy it to Cloudflare
 Workers, and a Webflow, Wix, Framer or Squarespace site gets an [AI Connect](https://github.com/tensorpass/aiconnect)
 chat that answers from its own pages, on each visitor's own AI account, by pasting one script tag.

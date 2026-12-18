@@ -20,7 +20,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
     "@tensorpass/aiconnect": "^0.1.24",
-    "htmlparser2": "^12.0.0",
+    "parse5": "^8.1.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

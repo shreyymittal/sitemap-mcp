@@ -12,16 +12,12 @@
 // What cannot be caught without rendering the page: hiding through a stylesheet or a class (`.x{display:none}`),
 // off-screen positioning and same-colour text. The README lists this limit.
 //
-// htmlparser2 does not build exactly the tree a browser builds. Two differences matter for hidden text and are
-// handled here conservatively (hiding a little more than a browser would, never less):
-// - An HTML element such as <div hidden/> inside <svg> or <math> breaks out of the foreign content in a browser and,
-//   since `/>` means nothing on HTML elements, stays open until its parent closes. Here, a hidden element found
-//   inside foreign content hides the rest of the element that contains the <svg>/<math>.
-// - Without a doctype (quirks mode) a browser keeps an open <p> open across a <table>. htmlparser2 closes it, so a
-//   hidden <p> would end early. In quirks mode an implied close of a hidden <p> is ignored.
+// The page is parsed with parse5, which follows the HTML standard and builds the same tree a browser builds. So an
+// element ends where a browser ends it: an HTML element inside <svg> or <math> breaks out of it, a hidden <p> stays
+// open across a <table> without a doctype, and an escaped `</script>` inside a script does not end the script.
 // When the page has a <main> or <article>, only that part is kept.
 
-import { Parser } from 'htmlparser2';
+import { parse } from 'parse5';
 
 export interface Section {
   heading: string;
@@ -44,8 +40,6 @@ const SKIP_TAGS = new Set([
   'header', 'footer', 'dialog', 'canvas', 'object', 'video', 'audio', 'noembed', 'noframes', 'datalist', 'rp',
   'title',
 ]);
-const FOREIGN = new Set(['svg', 'math']);
-const HEAD_TAGS = new Set(['html', 'head', 'title', 'meta', 'link', 'base', 'style', 'script', 'noscript']);
 const BLOCK_TAGS = new Set([
   'p', 'div', 'section', 'li', 'tr', 'br', 'dd', 'dt', 'blockquote', 'pre', 'table', 'ul', 'ol', 'figcaption',
   'td', 'th', 'hr',
@@ -59,6 +53,14 @@ const HIDDEN_DECLARATION = new RegExp([
   String.raw`content-visibility\s*:\s*hidden`,
 ].map((d) => `(?:^|;)\\s*${d}`).join('|'), 'i');
 
+// The parts of a parse5 node this file reads.
+interface HtmlNode {
+  nodeName: string;
+  attrs?: { name: string; value: string }[];
+  childNodes?: HtmlNode[];
+  value?: string;
+}
+
 // The style attribute as a browser reads it: comments removed and CSS escapes (\61 or \a) decoded.
 export function normalizeStyle(style: string): string {
   return style
@@ -68,6 +70,10 @@ export function normalizeStyle(style: string): string {
       return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
     })
     .replace(/\\(.)/g, '$1');
+}
+
+function attributesOf(node: HtmlNode): Record<string, string> {
+  return Object.fromEntries((node.attrs ?? []).map(({ name, value }) => [name, value]));
 }
 
 function isHidden(attribs: Record<string, string>): boolean {
@@ -93,6 +99,43 @@ export function cut(text: string, max: number): string {
   return text.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);
 }
 
+function childNamed(node: HtmlNode | null | undefined, name: string): HtmlNode | null {
+  return node?.childNodes?.find((child) => child.nodeName === name) ?? null;
+}
+
+function textOf(node: HtmlNode): string {
+  return (node.childNodes ?? []).map((child) => child.value ?? '').join('');
+}
+
+interface Head {
+  title: string;
+  description: string;
+  noindex: boolean;
+  canonical: string | null;
+}
+
+// The title, description, robots and canonical, read from the document head only and the first of each.
+function readHead(head: HtmlNode | null): Head {
+  const result: Head = { title: '', description: '', noindex: false, canonical: null };
+  let titleSeen = false;
+  for (const node of head?.childNodes ?? []) {
+    const attribs = attributesOf(node);
+    if (node.nodeName === 'title' && !titleSeen) {
+      result.title = textOf(node);
+      titleSeen = true;
+    }
+    if (node.nodeName === 'meta') {
+      const key = (attribs.name ?? attribs.property ?? '').toLowerCase();
+      if (key === 'description' || key === 'og:description') result.description ||= attribs.content ?? '';
+      if (key === 'robots' && /\b(?:noindex|none)\b/i.test(attribs.content ?? '')) result.noindex = true;
+    }
+    if (node.nodeName === 'link' && (attribs.rel ?? '').toLowerCase() === 'canonical') {
+      result.canonical = attribs.href ?? null;
+    }
+  }
+  return result;
+}
+
 interface Collector {
   sections: Section[];
   heading: string;
@@ -110,143 +153,96 @@ function flush(c: Collector): void {
   c.buffer = '';
 }
 
-interface Entry {
-  name: string;
-  skips: boolean;
-  main: boolean;
+function write(targets: Collector[], text: string): void {
+  for (const c of targets) {
+    if (c.headingBuffer !== null) c.headingBuffer += text;
+    else c.buffer += text;
+  }
 }
 
-export function extractPage(html: string): ExtractedPage {
-  let title = '';
-  let titleDone = false;
-  let description = '';
-  let noindex = false;
-  let canonical: string | null = null;
-  let inTitle = false;
-  let bodyStarted = false; // after <body> or the first element that cannot be in <head>
-  let quirks = true; // until a <!doctype html> is seen
-  let skipDepth = 0; // > 0 while inside chrome or a hidden element
-  let mainDepth = 0; // > 0 while inside <main> or <article>
-  let sawMain = false;
-  const tagStack: Entry[] = [];
-  const body = newCollector(); // everything outside chrome, used when the page has no <main>
-  const main = newCollector(); // only <main>/<article>
-
-  const targets = (): Collector[] => (mainDepth > 0 ? [body, main] : [body]);
-  const inForeign = () => tagStack.some((e) => FOREIGN.has(e.name));
-
-  // Hide the rest of the element that contains the outermost <svg>/<math> (see the header comment).
-  const hideForeignParent = () => {
-    const outer = tagStack.findIndex((e) => FOREIGN.has(e.name));
-    const parent = outer > 0 ? tagStack[outer - 1]! : null;
-    if (parent && !parent.skips) {
-      parent.skips = true;
-      skipDepth += 1;
-    } else if (!parent) {
-      // No parent in view: hide everything that follows.
-      tagStack.unshift({ name: '#document', skips: true, main: false });
-      skipDepth += 1;
+function open(name: string, targets: Collector[]): void {
+  if (HEADING.test(name)) {
+    for (const c of targets) {
+      flush(c);
+      c.headingBuffer = '';
     }
-  };
+  } else if (BLOCK_TAGS.has(name)) {
+    write(targets.filter((c) => c.headingBuffer === null), '\n');
+  }
+}
 
-  const pop = (index: number) => {
-    for (const popped of tagStack.splice(index)) {
-      if (popped.skips) skipDepth -= 1;
-      if (popped.main) mainDepth -= 1;
-    }
-  };
-
-  const parser = new Parser({
-    onprocessinginstruction(name, data) {
-      if (name.toLowerCase() === '!doctype' && /^!doctype\s+html\b/i.test(data)) quirks = false;
-    },
-    onopentag(name, attribs) {
-      if (name === 'body' || !HEAD_TAGS.has(name)) bodyStarted = true;
-      const inHead = !bodyStarted && skipDepth === 0;
-      if (name === 'title' && inHead && !titleDone) inTitle = true;
-      if (name === 'meta' && inHead) {
-        const key = (attribs.name ?? attribs.property ?? '').toLowerCase();
-        if (key === 'description' || key === 'og:description') description ||= attribs.content ?? '';
-        if (key === 'robots' && /\b(?:noindex|none)\b/i.test(attribs.content ?? '')) noindex = true;
+function close(name: string, targets: Collector[], all: Collector[]): void {
+  if (HEADING.test(name)) {
+    for (const c of all) {
+      if (c.headingBuffer !== null) {
+        c.heading = cut(clean(c.headingBuffer).replace(/\n/g, ' '), TITLE_CHARS);
+        c.headingBuffer = null;
       }
-      if (name === 'link' && inHead && (attribs.rel ?? '').toLowerCase() === 'canonical') canonical = attribs.href ?? null;
+    }
+  } else if (BLOCK_TAGS.has(name)) {
+    write(targets.filter((c) => c.headingBuffer === null), '\n');
+  }
+}
 
-      const hidden = isHidden(attribs);
-      if (hidden && inForeign() && !FOREIGN.has(name)) hideForeignParent();
-      const skips = SKIP_TAGS.has(name) || hidden;
-      const isMain = (name === 'main' || name === 'article') && skipDepth === 0;
-      tagStack.push({ name, skips, main: isMain });
-      if (skips) skipDepth += 1;
+interface Step {
+  node: HtmlNode;
+  closing?: boolean;
+  main?: boolean;
+}
+
+// Children go on the stack last first, so they come off it in document order. A loop and not a spread, since a
+// spread of a very long list of children overflows the call stack.
+function pushChildren(pending: Step[], node: HtmlNode): void {
+  const children = node.childNodes ?? [];
+  for (let index = children.length - 1; index >= 0; index -= 1) pending.push({ node: children[index]! });
+}
+
+// Walks the body with a stack, not recursion, so a deeply nested page cannot overflow the call stack. Text goes to
+// `body` everywhere outside the skipped parts, and also to `main` inside a <main> or <article>.
+function readSections(bodyNode: HtmlNode | null): Section[] {
+  const body = newCollector();
+  const main = newCollector();
+  let mainDepth = 0;
+  let sawMain = false;
+  const targets = (): Collector[] => (mainDepth > 0 ? [body, main] : [body]);
+  const pending: Step[] = [];
+  if (bodyNode) pushChildren(pending, bodyNode);
+  while (pending.length > 0) {
+    const step = pending.pop()!;
+    const { node } = step;
+    if (step.closing) {
+      if (step.main) mainDepth -= 1;
+      close(node.nodeName, targets(), [body, main]);
+    } else if (node.nodeName === '#text') {
+      write(targets(), node.value ?? '');
+    } else if (node.childNodes && !node.nodeName.startsWith('#')
+      && !SKIP_TAGS.has(node.nodeName) && !isHidden(attributesOf(node))) {
+      const isMain = node.nodeName === 'main' || node.nodeName === 'article';
       if (isMain) {
         mainDepth += 1;
         sawMain = true;
       }
-      if (skipDepth > 0) return;
-      const heading = HEADING.exec(name);
-      if (heading) {
-        for (const c of targets()) {
-          flush(c);
-          c.headingBuffer = '';
-        }
-      } else if (BLOCK_TAGS.has(name)) {
-        for (const c of targets()) {
-          if (c.headingBuffer === null) c.buffer += '\n';
-        }
-      }
-    },
-    ontext(text) {
-      if (inTitle) {
-        title += text;
-        return;
-      }
-      if (skipDepth > 0) return;
-      for (const c of targets()) {
-        if (c.headingBuffer !== null) c.headingBuffer += text;
-        else c.buffer += text;
-      }
-    },
-    onclosetag(name, isImplied) {
-      if (name === 'title' && inTitle) {
-        inTitle = false;
-        titleDone = true;
-      }
-      if (name === 'head') bodyStarted = true;
-      // Pop back to the matching open tag; htmlparser2 closes implied tags, so this stays balanced.
-      for (let i = tagStack.length - 1; i >= 0; i -= 1) {
-        const entry = tagStack[i]!;
-        if (entry.name !== name) continue;
-        // Quirks mode: a browser keeps a <p> open across a <table>, so a hidden <p> stays hidden.
-        if (isImplied && quirks && name === 'p' && entry.skips) return;
-        pop(i);
-        break;
-      }
-      if (skipDepth > 0) return;
-      if (HEADING.test(name)) {
-        for (const c of [body, main]) {
-          if (c.headingBuffer !== null) {
-            c.heading = cut(clean(c.headingBuffer).replace(/\n/g, ' '), TITLE_CHARS);
-            c.headingBuffer = null;
-          }
-        }
-      } else if (BLOCK_TAGS.has(name)) {
-        for (const c of targets()) {
-          if (c.headingBuffer === null) c.buffer += '\n';
-        }
-      }
-    },
-  }, { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true });
-  parser.write(html);
-  parser.end();
+      open(node.nodeName, targets());
+      pending.push({ node, closing: true, main: isMain });
+      pushChildren(pending, node);
+    }
+  }
   flush(body);
   flush(main);
-
   const chosen = sawMain && main.sections.some((s) => s.text) ? main : body;
-  const sections = chosen.sections.filter((s) => s.text || s.heading);
+  return chosen.sections.filter((s) => s.text || s.heading);
+}
+
+export function extractPage(html: string): ExtractedPage {
+  const document = parse(html) as unknown as HtmlNode;
+  const root = childNamed(document, 'html');
+  const head = readHead(childNamed(root, 'head'));
+  const sections = readSections(childNamed(root, 'body'));
   return {
-    title: cut(clean(title).replace(/\n/g, ' ') || sections.find((s) => s.heading)?.heading || '', TITLE_CHARS),
-    description: cut(clean(description), DESCRIPTION_CHARS),
-    noindex,
-    canonical,
+    title: cut(clean(head.title).replace(/\n/g, ' ') || sections.find((s) => s.heading)?.heading || '', TITLE_CHARS),
+    description: cut(clean(head.description), DESCRIPTION_CHARS),
+    noindex: head.noindex,
+    canonical: head.canonical,
     sections,
   };
 }

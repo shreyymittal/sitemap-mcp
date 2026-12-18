@@ -86,6 +86,21 @@ test('quirks mode: a hidden <p> stays open across a <table>', () => {
   assert.match(all('<!doctype html><main><p hidden>h<table><tr><td>SHOWN</td></tr></table></main>'), /SHOWN/);
 });
 
+test('an escaped </script> inside a script does not end it, as in browsers', () => {
+  const text = all('<main><script><!--<script></script>INJECT</script>--></script><p>visible</p></main>');
+  assert.match(text, /visible/);
+  assert.ok(!text.includes('INJECT'));
+});
+
+test('text in a nbsp-only gap is collapsed like other spaces', () => {
+  assert.equal(all('<main><p>a&nbsp;&nbsp; b</p></main>'), '\na b');
+});
+
+test('a very deep or very wide page does not overflow the call stack', () => {
+  assert.match(all(`<main>${'<div>'.repeat(100000)}deep</main>`), /deep/);
+  assert.equal(extractPage(`<main><p>${'<b>a</b>'.repeat(300000)}</p></main>`).sections[0]!.text.length, 300000);
+});
+
 test('without <main>, the body is used without header, nav and footer', () => {
   const text = all('<body><header>Logo</header><nav>Menu</nav><h1>Hello</h1><p>Body text.</p><footer>Foot</footer></body>');
   assert.equal(text, 'Hello\nBody text.');
